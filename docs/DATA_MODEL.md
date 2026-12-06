@@ -26,7 +26,6 @@ Benutzereinstellungen (JSON-Backup-Format `version: 2` exportiert `favorites` & 
 - `defaultFuel`: Standard-Kraftstoffsorte (`"e10"`, `"e5"`, `"diesel"`)
 - `radiusKm`: Suchradius in km (`3`, `5`, `10`, `15`)
 - `fallbackRegion`: `"lat,lng"` Fallback-Koordinaten, falls GPS im Browser deaktiviert ist
-- `themeMode`: Cockpit-Farbschema (`"auto"`, `"dark"`, `"light"`)
 - `savingsTotal`: Kumulierte bestätigte Ersparnis in Euro (z. B. `28.40`)
 - `fillCount`: Anzahl verbuchter Tankvorgänge (`✓ Hier getankt`)
 - `homeStation`: Gespeicherte Haus-und-Hof-Tankstelle für den Unterwegs-Vergleich (`{ id, name, brand, street, houseNumber, postCode, place, lat, lng, set_at }` oder `null`)

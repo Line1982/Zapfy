@@ -700,6 +700,28 @@ export class FuelApiService {
     } else if (day === 6) {
       const sat = openingTimes.find((o) => /samstag|\bsa\b|mo\s*[-–]\s*sa|mo\s*[-–]\s*so|täglich/i.test(o?.text || ''));
       if (sat) return sat;
+    } else if (day >= 1 && day <= 5) {
+      const dayRegexMap = {
+        1: /montag|\bmo\b/i,
+        2: /dienstag|\bdi\b/i,
+        3: /mittwoch|\bmi\b/i,
+        4: /donnerstag|\bdo\b/i,
+        5: /freitag|\bfr\b/i
+      };
+      const exactDay = openingTimes.find((o) => {
+        const txt = o?.text || '';
+        return dayRegexMap[day].test(txt) && !/mo\s*[-–]\s*(?:do|fr|sa|so)/i.test(txt);
+      });
+      if (exactDay) return exactDay;
+
+      const rangeRegex = day === 5
+        ? /werktag|mo\s*[-–]\s*(?:fr|sa|so)|täglich/i
+        : /werktag|mo\s*[-–]\s*(?:do|fr|sa|so)|täglich/i;
+      const weekdayRange = openingTimes.find((o) => rangeRegex.test(o?.text || ''));
+      if (weekdayRange) return weekdayRange;
+
+      const fallbackDay = openingTimes.find((o) => dayRegexMap[day].test(o?.text || ''));
+      if (fallbackDay) return fallbackDay;
     }
     return openingTimes[0];
   }
@@ -707,9 +729,9 @@ export class FuelApiService {
   /**
    * Extracts a concise closing time string (e.g. "24h" or "22:00") from Tankerkönig openingTimes.
    */
-  static extractClosingTimeLabel(wholeDay, openingTimes) {
+  static extractClosingTimeLabel(wholeDay, openingTimes, dateObj = new Date()) {
     if (wholeDay) return '24h';
-    const entry = this.pickTodayOpeningEntry(openingTimes);
+    const entry = this.pickTodayOpeningEntry(openingTimes, dateObj);
     const firstEnd = (entry?.end || '').trim();
     if (!firstEnd) return '';
     if (firstEnd.startsWith('24:00') || firstEnd.startsWith('00:00')) return '24h';
@@ -719,11 +741,11 @@ export class FuelApiService {
   /**
    * Extracts a concise opening time string (e.g. "08:00") from Tankerkönig openingTimes.
    */
-  static extractOpeningTimeLabel(wholeDay, openingTimes) {
+  static extractOpeningTimeLabel(wholeDay, openingTimes, dateObj = new Date()) {
     if (wholeDay) return '24h';
-    const entry = this.pickTodayOpeningEntry(openingTimes);
+    const entry = this.pickTodayOpeningEntry(openingTimes, dateObj);
     const firstStart = (entry?.start || '').trim();
-    if (!firstStart) return '08:00';
+    if (!firstStart) return '';
     if (firstStart.startsWith('00:00')) return '24h';
     return firstStart.slice(0, 5);
   }
@@ -743,8 +765,13 @@ export class FuelApiService {
       };
     }
 
-    const closingLabel = detail.closingLabel || this.extractClosingTimeLabel(detail.wholeDay, detail.openingTimes);
-    const openingLabel = detail.openingLabel || this.extractOpeningTimeLabel(detail.wholeDay, detail.openingTimes);
+    const hasOpeningTimes = Array.isArray(detail.openingTimes) && detail.openingTimes.length > 0;
+    const closingLabel = (hasOpeningTimes
+      ? this.extractClosingTimeLabel(detail.wholeDay, detail.openingTimes, targetDate)
+      : '') || detail.closingLabel || '';
+    const openingLabel = (hasOpeningTimes
+      ? this.extractOpeningTimeLabel(detail.wholeDay, detail.openingTimes, targetDate)
+      : '') || detail.openingLabel || '';
 
     if (detail.wholeDay || closingLabel === '24h') {
       return {
@@ -1154,13 +1181,17 @@ export class FuelApiService {
     const topPlace = places[0];
     const shortLabel = topPlace.displayName.split(',').slice(0, 2).join(',').trim();
 
-    const res = await this.fetchStations({
+    const res = await this.fetchStationsAtPoint({
       lat: topPlace.lat,
       lng: topPlace.lng,
       radiusKm: 10,
       apiKey,
       demoMode
     });
+
+    if (!res.ok && res.rateLimited) {
+      throw new Error(`API Rate-Limit-Schutz aktiv (bitte ${res.waitSec || 60}s warten).`);
+    }
 
     return {
       placeLabel: shortLabel || query,

@@ -83,61 +83,6 @@
   --font-stack: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
 }
 
-/* Blend-Free Night Cockpit Theme */
-html.theme-dark {
-  --bg-base: #0b1120;
-  --bg-gradient: linear-gradient(170deg, #0b1120 0%, #0f172a 55%, #090e1a 100%);
-  --bg-surface: #182235;
-  --bg-card-grad: linear-gradient(180deg, #162033 0%, #111a2b 100%);
-  --bg-tile-grad: linear-gradient(180deg, #1b273e 0%, #141e31 100%);
-  --bg-winner-grad: linear-gradient(180deg, #064e3b 0%, #05392c 100%);
-  --bg-pill-grad: linear-gradient(180deg, #24324b 0%, #1b273d 100%);
-  --bg-stepper-grad: linear-gradient(180deg, #1a2640 0%, #141e33 100%);
-  --bg-soft-translucent: rgba(22, 32, 51, 0.78);
-  --bg-well: #0b1220;
-  --bg-soft: #162134;
-
-  --border-subtle: rgba(148, 163, 184, 0.16);
-  --border-medium: rgba(148, 163, 184, 0.28);
-  --border-card: rgba(148, 163, 184, 0.14);
-
-  --text-main: #f8fafc;
-  --text-secondary: #cbd5e1;
-  --text-muted: #94a3b8;
-
-  --primary: #818cf8;
-  --primary-dark: #6366f1;
-  --primary-soft: rgba(99, 102, 241, 0.2);
-
-  --emerald: #10b981;
-  --emerald-dark: #34d399;
-  --emerald-soft: rgba(16, 185, 129, 0.18);
-
-  --rose: #fb7185;
-  --rose-soft: rgba(244, 63, 94, 0.2);
-
-  --amber: #fbbf24;
-  --amber-soft: rgba(245, 158, 11, 0.2);
-
-  --shadow-card:
-    0 18px 36px -8px rgba(0, 0, 0, 0.55),
-    inset 0 1px 0 rgba(255, 255, 255, 0.08);
-
-  --shadow-tile:
-    0 10px 22px -5px rgba(0, 0, 0, 0.45),
-    inset 0 1px 0 rgba(255, 255, 255, 0.08),
-    inset 0 -2px 0 rgba(0, 0, 0, 0.28);
-
-  --shadow-well:
-    inset 0 2px 6px rgba(0, 0, 0, 0.58),
-    0 1px 0 rgba(255, 255, 255, 0.06);
-
-  --shadow-pill-raised:
-    0 4px 10px -2px rgba(0, 0, 0, 0.48),
-    inset 0 1px 0 rgba(255, 255, 255, 0.12),
-    inset 0 -1.5px 0 rgba(0, 0, 0, 0.3);
-}
-
 *, *::before, *::after {
   box-sizing: border-box;
   margin: 0;
@@ -279,8 +224,8 @@ html, body {
   box-shadow: var(--shadow-pill-raised);
 }
 
-.thumb-icon-btn,
-.thumb-hud-btn {
+.thumb-icon-btn {
+  width: 46px;
   height: 46px;
   border: 1px solid var(--border-subtle);
   background: var(--bg-pill-grad);
@@ -299,24 +244,7 @@ html, body {
   transition: transform 0.1s ease, background 0.15s ease, color 0.15s ease;
 }
 
-.thumb-icon-btn {
-  width: 46px;
-}
-
-.thumb-hud-btn {
-  padding: 0 11px;
-  color: var(--primary);
-}
-
-.thumb-hud-btn.is-active {
-  background: linear-gradient(180deg, #5e56f8 0%, #4338ca 100%);
-  color: #ffffff;
-  border-color: transparent;
-  box-shadow: var(--shadow-btn-primary);
-}
-
-.thumb-icon-btn:active,
-.thumb-hud-btn:active {
+.thumb-icon-btn:active {
   transform: translateY(1px) scale(0.95);
 }
 
@@ -351,8 +279,7 @@ html, body {
   padding: 2px 1px 4px;
 }
 
-.stations-scroll-area[hidden],
-.drive-hud-panel[hidden] {
+.stations-scroll-area[hidden] {
   display: none !important;
 }
 
@@ -1031,197 +958,6 @@ html, body {
 
 .btn-alt-route:active {
   transform: scale(0.94);
-}
-
-/* ==========================================================================
-   DRIVE-HUD FOKUS-COCKPIT (100 km/h ZERO DISTRACTION)
-   ========================================================================== */
-
-.drive-hud-panel {
-  flex: 1;
-  min-height: 0;
-  display: flex;
-  flex-direction: column;
-}
-
-.drive-hud-card {
-  flex: 1;
-  min-height: 0;
-  background: var(--bg-winner-grad);
-  border: 2px solid rgba(5, 150, 105, 0.48);
-  border-radius: 24px;
-  padding: 16px;
-  box-shadow: var(--shadow-card);
-  display: flex;
-  flex-direction: column;
-  justify-content: space-between;
-  gap: 12px;
-}
-
-.hud-top-row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-}
-
-.hud-badge {
-  background: var(--emerald);
-  color: #ffffff;
-  font-size: 0.74rem;
-  font-weight: 900;
-  padding: 4px 11px;
-  border-radius: var(--radius-full);
-  letter-spacing: 0.03em;
-}
-
-.hud-fuel-status {
-  font-size: 0.78rem;
-  font-weight: 800;
-  color: var(--emerald-dark);
-}
-
-.hud-center {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  text-align: center;
-  gap: 8px;
-  margin: auto 0;
-}
-
-.hud-compass-ring {
-  width: 68px;
-  height: 68px;
-  border-radius: 22px;
-  background: var(--emerald-soft);
-  border: 1.5px solid rgba(5, 150, 105, 0.32);
-  color: var(--emerald-dark);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-}
-
-.hud-brand {
-  font-size: 1.65rem;
-  font-weight: 900;
-  color: var(--text-main);
-  line-height: 1.15;
-  max-width: 100%;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.hud-dist-line {
-  font-size: 0.96rem;
-  font-weight: 800;
-  color: var(--text-secondary);
-}
-
-.hud-price-pill {
-  background: var(--bg-surface);
-  border: 2px solid rgba(5, 150, 105, 0.42);
-  border-radius: 22px;
-  padding: 10px 22px;
-  box-shadow: var(--shadow-tile);
-  display: inline-flex;
-  align-items: flex-start;
-  line-height: 1;
-  color: var(--emerald-dark);
-}
-
-.hud-price-main {
-  font-size: 3.1rem;
-  font-weight: 900;
-  letter-spacing: -0.04em;
-}
-
-.hud-price-tenths {
-  font-size: 1.5rem;
-  font-weight: 900;
-  margin-left: 2px;
-  margin-top: 3px;
-}
-
-.hud-price-unit {
-  font-size: 1.1rem;
-  font-weight: 800;
-  color: var(--text-muted);
-  margin-left: 6px;
-  align-self: flex-end;
-  margin-bottom: 4px;
-}
-
-.hud-saving-tag {
-  font-size: 0.88rem;
-  font-weight: 900;
-  color: var(--emerald-dark);
-}
-
-.hud-actions {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-
-.hud-main-btn {
-  width: 100%;
-  height: 60px;
-  border: none;
-  border-radius: 17px;
-  background: linear-gradient(180deg, #10b981 0%, #059669 100%);
-  color: #ffffff;
-  font-family: inherit;
-  font-size: 1.05rem;
-  font-weight: 900;
-  text-decoration: none;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 9px;
-  box-shadow: var(--shadow-btn-emerald);
-  cursor: pointer;
-}
-
-.hud-main-btn:active {
-  transform: translateY(1px) scale(0.985);
-}
-
-.hud-secondary-row {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-
-.hud-skip-btn {
-  flex: 1;
-  height: 44px;
-  border: 1px solid var(--border-subtle);
-  background: var(--bg-surface);
-  color: var(--text-secondary);
-  border-radius: 13px;
-  font-family: inherit;
-  font-size: 0.82rem;
-  font-weight: 800;
-  cursor: pointer;
-}
-
-.hud-pin-btn {
-  height: 44px;
-  padding: 0 14px;
-  border: 1px solid var(--border-subtle);
-  background: var(--bg-surface);
-  color: var(--text-main);
-  border-radius: 13px;
-  font-size: 0.82rem;
-  font-weight: 800;
-  text-decoration: none;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 4px;
 }
 
 /* Tab 2 Savings KPI Grid */
@@ -1985,14 +1721,6 @@ html, body {
   border: 1px solid rgba(59, 130, 246, 0.32);
 }
 
-html.theme-dark .home-delta-badge.is-cheaper {
-  color: #34d399;
-}
-
-html.theme-dark .home-delta-badge.is-pricier {
-  color: #fbbf24;
-}
-
 .btn-home-toggle {
   height: 44px;
   min-width: 44px;
@@ -2058,10 +1786,6 @@ html.theme-dark .home-delta-badge.is-pricier {
   margin-left: 6px;
   font-weight: 900;
   color: var(--emerald-dark);
-}
-
-html.theme-dark .home-current-price {
-  color: #34d399;
 }
 
 .home-current-addr {
@@ -2298,10 +2022,6 @@ html.theme-dark .home-current-price {
 
 .route-bar.is-active .route-bar-text {
   color: var(--primary-dark);
-}
-
-html.theme-dark .route-bar.is-active .route-bar-text {
-  color: #c7d2fe;
 }
 
 .route-bar-meta {

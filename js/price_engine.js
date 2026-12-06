@@ -4,7 +4,7 @@
  * ranking route-corridor stops, and formatting fractional fuel prices (e.g., 1,68⁹ €).
  */
 
-import { FuelApiService } from './fuel_api.js?v=2.2.1';
+import { FuelApiService } from './fuel_api.js?v=2.3.1';
 
 export class PriceEngine {
   /**

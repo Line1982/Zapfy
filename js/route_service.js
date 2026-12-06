@@ -5,7 +5,7 @@
  * and projects stations & live GPS onto the route polyline.
  */
 
-import { FuelApiService } from './fuel_api.js?v=2.2.1';
+import { FuelApiService } from './fuel_api.js?v=2.3.1';
 
 const STORAGE_KEY_ROUTE_CACHE = 'zapfy_route_corridor_cache_v1';
 const ROUTE_CACHE_TTL_MS = 5 * 60 * 1000;
@@ -598,27 +598,44 @@ export class RouteService {
    * Computes 1 to 3 budget-friendly Tankerkönig sampling points along the driving route
    * so long corridors are covered without exhausting the 4-token rate limiter.
    */
-  static computeCorridorSamplePoints(route) {
+  static computeCorridorSamplePoints(route, fromAlongKm = 0) {
     const dist = Number(route?.distanceKm) || 0;
     const polyTotal = route?.cumKm?.[route.cumKm.length - 1] || dist || 1;
+    const startDistKm = Math.max(0, Math.min(dist, Number(fromAlongKm) || 0));
+    const remDist = Math.max(0, dist - startDistKm);
+    const scale = dist > 0 ? polyTotal / dist : 1;
 
-    let fractions;
+    let sampleDistsKm;
     let radiusKm;
 
-    if (dist <= 35) {
-      fractions = [0.5];
-      radiusKm = Math.min(25, Math.max(10, Math.ceil(dist / 2) + 5));
-    } else if (dist <= 100) {
-      fractions = [0.3, 0.75];
+    if (remDist <= 35) {
+      sampleDistsKm = [startDistKm + remDist * 0.5];
+      radiusKm = Math.min(25, Math.max(10, Math.ceil(remDist / 2) + 5));
+    } else if (remDist <= 90) {
+      sampleDistsKm = [
+        startDistKm + remDist * 0.28,
+        startDistKm + remDist * 0.74
+      ];
+      radiusKm = 25;
+    } else if (remDist <= 135) {
+      sampleDistsKm = [
+        startDistKm + remDist * 0.18,
+        startDistKm + remDist * 0.50,
+        startDistKm + remDist * 0.82
+      ];
       radiusKm = 25;
     } else {
-      fractions = [0.22, 0.52, 0.82];
+      sampleDistsKm = [
+        Math.min(dist, startDistKm + 22),
+        Math.min(dist, startDistKm + 65),
+        Math.min(dist, startDistKm + 108)
+      ];
       radiusKm = 25;
     }
 
-    return fractions
-      .map((f) => {
-        const pt = this.interpolateAtPolyKm(route, polyTotal * f);
+    return sampleDistsKm
+      .map((targetDistKm) => {
+        const pt = this.interpolateAtPolyKm(route, targetDistKm * scale);
         return pt ? { lat: pt.lat, lng: pt.lng, radiusKm } : null;
       })
       .filter(Boolean);
@@ -678,7 +695,7 @@ export class RouteService {
   /**
    * Fetches and merges stations along the route corridor (with 5-min cache and demo mode).
    */
-  static async fetchRouteCorridorStations(route, { apiKey = '', demoMode = false, forceRefresh = false } = {}) {
+  static async fetchRouteCorridorStations(route, { apiKey = '', demoMode = false, forceRefresh = false, fromAlongKm = 0 } = {}) {
     const cleanKey = String(apiKey || '').trim();
     const useSimulation = demoMode || !cleanKey;
 
@@ -693,7 +710,8 @@ export class RouteService {
     }
 
     const q = (n) => Math.round(Number(n) * 100) / 100;
-    const cacheKey = `${q(route.start.lat)},${q(route.start.lng)}->${q(route.dest.lat)},${q(route.dest.lng)}`;
+    const segmentBucket = Math.floor(Math.max(0, Number(fromAlongKm) || 0) / 20);
+    const cacheKey = `${q(route.start.lat)},${q(route.start.lng)}->${q(route.dest.lat)},${q(route.dest.lng)}#${segmentBucket}`;
 
     if (!forceRefresh) {
       try {
@@ -720,7 +738,7 @@ export class RouteService {
       }
     }
 
-    const samples = this.computeCorridorSamplePoints(route);
+    const samples = this.computeCorridorSamplePoints(route, fromAlongKm);
     const mergedMap = new Map();
     let rateLimitedAny = false;
     let lastError = null;

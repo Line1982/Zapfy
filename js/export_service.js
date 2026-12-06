@@ -3,7 +3,7 @@
  * Handles JSON backup via Web Share API or download and JSON restore for settings and favorites.
  */
 
-import { db } from './db.js?v=2.2.1';
+import { db } from './db.js?v=2.3.1';
 
 export class ExportService {
   /**

@@ -22,7 +22,7 @@
      - `📍 Pin`: Öffnet den exakten Pin in Google Maps, um die Lage relativ zur aktiven Route zu prüfen oder als Zwischenstopp einzufügen.
 
 4. **Fokussierte 2-Tab-Struktur (`Preise` & `Setup`) mit Route-Korridor, Spar-Konto & Stamm-Tankstelle:**
-   - **Tab 1 (`Preise`):** Route-Corridor-Bar (`#routeBar`), Daheim-Referenzbanner, Hero-Karte, Drive-HUD und Daumen-Dock unten.
+   - **Tab 1 (`Preise`):** Route-Corridor-Bar (`#routeBar`), Daheim-Referenzbanner, Hero-Karte, Alternativ-Liste und Daumen-Dock unten.
    - **Tab 2 (`Setup`):** Fahrzeugprofil (Kraftstoff, Tankvolumen, Verbrauch), Tankerkönig API-Key, Fallback-Ort & Kurzlink-Resolver, Stamm-Tankstelle („Haus-und-Hof“), **🏆 Mein Spar-Konto** (mit Undo/Reset) sowie JSON-Backup & Restore.
 
 5. **Priorisierte Sortierung & Ruhige Statusanzeige:**
