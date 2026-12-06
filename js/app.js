@@ -4,11 +4,11 @@
  * 1-Tap Google Maps turn-by-turn navigation handover, home-station comparison, and fuel savings tracking.
  */
 
-import { db } from './db.js?v=2.2.1';
-import { FuelApiService } from './fuel_api.js?v=2.2.1';
-import { PriceEngine } from './price_engine.js?v=2.2.1';
-import { RouteService } from './route_service.js?v=2.2.1';
-import { ExportService } from './export_service.js?v=2.2.1';
+import { db } from './db.js?v=2.3.1';
+import { FuelApiService } from './fuel_api.js?v=2.3.1';
+import { PriceEngine } from './price_engine.js?v=2.3.1';
+import { RouteService } from './route_service.js?v=2.3.1';
+import { ExportService } from './export_service.js?v=2.3.1';
 
 const FUEL_LABELS = {
   e10: 'Super E10',
@@ -57,9 +57,7 @@ class ZapfyApp {
     this.wakeLock = null;
     this.lastLocalUiUpdateMs = 0;
 
-    // Car-Cockpit UX State (v2.0)
-    this.hudMode = false;
-    this.themeMode = 'auto'; // 'auto' | 'dark' | 'light'
+    // Car-Cockpit UX State
     this.skippedStationIds = new Set();
     this.savingsTotal = 0;
     this.fillCount = 0;
@@ -81,12 +79,13 @@ class ZapfyApp {
     this.routeFavorites = [];
     this.recentDestinations = [];
     this.isPlanningRoute = false;
+    this.lastRouteRefreshMs = 0;
+    this.lastRouteRefreshAlongKm = 0;
   }
 
   async init() {
     await db.init();
     await this.loadSettingsAndData();
-    this.applyTheme();
 
     this.bindEvents();
     this.initSwipeNavigation();
@@ -108,7 +107,7 @@ class ZapfyApp {
   async loadSettingsAndData() {
     const [
       apiKey, demoMode, tankVolume, consumption, defaultFuel, fallbackRegion, sortMode,
-      themeMode, savingsTotal, fillCount, homeStation, routeFavorites, recentDestinations,
+      savingsTotal, fillCount, homeStation, routeFavorites, recentDestinations,
       routeCorridorKm, shortlinkResolverUrl, favorites, detailsMap
     ] = await Promise.all([
       db.getSetting('apiKey', ''),
@@ -118,7 +117,6 @@ class ZapfyApp {
       db.getSetting('defaultFuel', 'e10'),
       db.getSetting('fallbackRegion', '52.5200,13.4050'),
       db.getSetting('sortMode', 'smart'),
-      db.getSetting('themeMode', 'auto'),
       db.getSetting('savingsTotal', 0),
       db.getSetting('fillCount', 0),
       db.getSetting('homeStation', null),
@@ -143,7 +141,6 @@ class ZapfyApp {
     this.fuelType = this.config.defaultFuel;
     this.radiusKm = 15;
     this.sortMode = ['smart', 'price', 'dist'].includes(sortMode) ? sortMode : 'smart';
-    this.themeMode = ['auto', 'dark', 'light'].includes(themeMode) ? themeMode : 'auto';
     this.savingsTotal = Math.max(0, Number(savingsTotal) || 0);
     this.fillCount = Math.max(0, Math.floor(Number(fillCount) || 0));
 
@@ -173,13 +170,6 @@ class ZapfyApp {
     document.querySelectorAll('.sort-pill[data-sort]').forEach((btn) => {
       btn.classList.toggle('active', btn.getAttribute('data-sort') === this.sortMode);
     });
-
-    // Drive-HUD Toggle
-    const hudBtn = document.getElementById('btnToggleHud');
-    if (hudBtn) {
-      hudBtn.classList.toggle('is-active', this.hudMode);
-      hudBtn.setAttribute('aria-pressed', String(this.hudMode));
-    }
 
     // Savings Trophy Counters
     this.renderSavingsBadge();
@@ -265,28 +255,6 @@ class ZapfyApp {
       btnResetSavings.addEventListener('click', () => this.handleResetSavingsClick());
     }
 
-    // Drive-HUD Focus Mode Toggle
-    const btnToggleHud = document.getElementById('btnToggleHud');
-    if (btnToggleHud) {
-      btnToggleHud.addEventListener('click', () => {
-        this.hudMode = !this.hudMode;
-        this.syncControlsUI();
-        this.renderAll();
-      });
-    }
-
-    // Tag-/Nacht-Cockpit Toggle
-    const btnToggleNight = document.getElementById('btnToggleNight');
-    if (btnToggleNight) {
-      btnToggleNight.addEventListener('click', async () => {
-        const currentlyDark = document.documentElement.classList.contains('theme-dark');
-        this.themeMode = currentlyDark ? 'light' : 'dark';
-        this.applyTheme();
-        await db.setSetting('themeMode', this.themeMode);
-        this.showToast(currentlyDark ? 'Tag-Ansicht aktiviert' : 'Nacht-Cockpit aktiviert');
-      });
-    }
-
     // Sort Selector Pills (Smart / Preis / Nähe)
     document.querySelectorAll('.sort-pill[data-sort]').forEach((btn) => {
       btn.addEventListener('click', async () => {
@@ -359,17 +327,6 @@ class ZapfyApp {
         const stId = cardEl.getAttribute('data-station-id');
         if (!stId) return;
         await this.loadAndCacheStationOpeningHours(stId, { userInitiated: true });
-      });
-    }
-
-    // Delegated Click inside Drive-HUD Panel
-    const driveHudPanel = document.getElementById('driveHudPanel');
-    if (driveHudPanel) {
-      driveHudPanel.addEventListener('click', (e) => {
-        const hudSkipBtn = e.target.closest('#btnHudSkip');
-        if (hudSkipBtn) {
-          this.handleSkipStation(hudSkipBtn.getAttribute('data-station-id'));
-        }
       });
     }
 
@@ -683,6 +640,18 @@ class ZapfyApp {
     }
 
     await this.fetchPricesForCurrentLocation();
+    if (this.activeRoute) {
+      if (this.currentLocation.isLiveGps) {
+        const proj = RouteService.projectPointOntoRoute(
+          this.currentLocation.lat,
+          this.currentLocation.lng,
+          this.activeRoute
+        );
+        this.activeRoute.currentAlongRouteKm = proj.alongRouteKm;
+        this.activeRoute.offRouteKm = proj.corridorDistKm;
+      }
+      await this.refreshActiveRouteCorridor({ forceRefresh: true, silent: silentGpsFallback });
+    }
   }
 
   getTravelContext() {
@@ -839,6 +808,8 @@ class ZapfyApp {
         this.activeRoute = null;
         this.routeRawStations = [];
         this.routeStations = [];
+        this.lastRouteRefreshMs = 0;
+        this.lastRouteRefreshAlongKm = 0;
         this.skippedStationIds.clear();
         this.showToast('🏁 Ziel erreicht – Umkreis-Radar wieder aktiv');
         this.renderAll();
@@ -867,7 +838,21 @@ class ZapfyApp {
   }
 
   async evaluateAutoApiRefetch(coords) {
-    if (this.isFetching || this.activeRoute) return;
+    if (this.isFetching) return;
+
+    if (this.activeRoute) {
+      const tokenState = FuelApiService.peekTokenState();
+      if (tokenState.isBlocked || !tokenState.ready || this.isPlanningRoute) return;
+      const elapsedRouteMs = Date.now() - (this.lastRouteRefreshMs || 0);
+      const traveledAlongKm = Math.max(
+        0,
+        (this.activeRoute.currentAlongRouteKm || 0) - (this.lastRouteRefreshAlongKm || 0)
+      );
+      if (elapsedRouteMs >= 10 * 60 * 1000 || (traveledAlongKm >= 35 && elapsedRouteMs >= 5 * 60 * 1000)) {
+        await this.refreshActiveRouteCorridor({ forceRefresh: false, silent: true });
+      }
+      return;
+    }
 
     if (!this.lastFetchLocation) {
       this.lastFetchLocation = {
@@ -973,16 +958,26 @@ class ZapfyApp {
       db.saveStationDetail(existing).catch(() => {});
     }
 
-    if (existing && !existing.isStale && existing.openingLabel) {
+    if (existing && !existing.isStale && (existing.wholeDay || existing.closingLabel || existing.openingLabel)) {
+      const hasOpeningTimes = Array.isArray(existing.openingTimes) && existing.openingTimes.length > 0;
+      const todayOpenLabel = (hasOpeningTimes
+        ? FuelApiService.extractOpeningTimeLabel(existing.wholeDay, existing.openingTimes)
+        : '') || existing.openingLabel || '';
+      const todayCloseLabel = (hasOpeningTimes
+        ? FuelApiService.extractClosingTimeLabel(existing.wholeDay, existing.openingTimes)
+        : '') || existing.closingLabel || '';
+
       if (userInitiated) {
         let label;
         if (isClosed) {
-          const openTime = (existing.openingLabel && existing.openingLabel !== '24h') ? existing.openingLabel : (stationId === 'sim-bft-04' ? '07:30' : '08:00');
-          label = `Geschlossen · Öffnet um ${openTime} Uhr`;
-        } else if (existing.closingLabel === '24h') {
+          const openTime = (todayOpenLabel && todayOpenLabel !== '24h')
+            ? todayOpenLabel
+            : (stationId === 'sim-bft-04' ? '07:30' : '');
+          label = openTime ? `Geschlossen · Öffnet um ${openTime} Uhr` : 'Aktuell geschlossen';
+        } else if (existing.wholeDay || todayCloseLabel === '24h') {
           label = '24h durchgehend geöffnet';
-        } else if (existing.closingLabel) {
-          label = `Geöffnet bis ${existing.closingLabel} Uhr`;
+        } else if (todayCloseLabel) {
+          label = `Geöffnet bis ${todayCloseLabel} Uhr`;
         } else {
           label = 'Öffnungszeiten gespeichert';
         }
@@ -1005,9 +1000,11 @@ class ZapfyApp {
         if (userInitiated) {
           let msg;
           if (isClosed) {
-            const openTime = (detail.openingLabel && detail.openingLabel !== '24h') ? detail.openingLabel : (stationId === 'sim-bft-04' ? '07:30' : '08:00');
-            msg = `Geschlossen · Öffnet um ${openTime} Uhr`;
-          } else if (detail.closingLabel === '24h') {
+            const openTime = (detail.openingLabel && detail.openingLabel !== '24h')
+              ? detail.openingLabel
+              : (stationId === 'sim-bft-04' ? '07:30' : '');
+            msg = openTime ? `Geschlossen · Öffnet um ${openTime} Uhr` : 'Aktuell geschlossen';
+          } else if (detail.wholeDay || detail.closingLabel === '24h') {
             msg = '24h durchgehend geöffnet';
           } else if (detail.closingLabel) {
             msg = `Geöffnet bis ${detail.closingLabel} Uhr`;
@@ -1081,13 +1078,17 @@ class ZapfyApp {
     }
 
     const detail = this.stationDetailsMap.get(st.id);
-    let openingLabel = detail?.openingLabel;
-    let closingLabel = detail?.closingLabel;
+    const hasOpeningTimes = Boolean(detail && Array.isArray(detail.openingTimes) && detail.openingTimes.length > 0);
+    let openingLabel = (hasOpeningTimes
+      ? FuelApiService.extractOpeningTimeLabel(detail.wholeDay, detail.openingTimes)
+      : '') || detail?.openingLabel || '';
+    let closingLabel = (hasOpeningTimes
+      ? FuelApiService.extractClosingTimeLabel(detail.wholeDay, detail.openingTimes)
+      : '') || detail?.closingLabel || '';
 
     // Fallback migration if cached detail was missing openingLabel
-    if (detail && !openingLabel) {
-      openingLabel = FuelApiService.extractOpeningTimeLabel(detail.wholeDay, detail.openingTimes);
-      if (st.id === 'sim-bft-04') openingLabel = '07:30';
+    if (detail && st.id === 'sim-bft-04' && !openingLabel) {
+      openingLabel = '07:30';
       detail.openingLabel = openingLabel;
     }
 
@@ -1102,7 +1103,9 @@ class ZapfyApp {
       if (compact) {
         return '<span class="meta-status-closed">○ Zu</span>';
       }
-      const effectiveOpen = (openingLabel && openingLabel !== '24h') ? openingLabel : (st.id === 'sim-bft-04' ? '07:30' : '08:00');
+      const effectiveOpen = (openingLabel && openingLabel !== '24h')
+        ? openingLabel
+        : (st.id === 'sim-bft-04' ? '07:30' : '');
       if (effectiveOpen) {
         return `<span class="meta-status-closed">○ Öffnet ${this.escapeHtml(effectiveOpen)}</span>`;
       }
@@ -1133,30 +1136,7 @@ class ZapfyApp {
     }
   }
 
-  // --- Theme, Savings & Drive-HUD Helpers ---
-
-  applyTheme() {
-    const hour = new Date().getHours();
-    const systemDark = typeof window !== 'undefined' && window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
-    const isDark =
-      this.themeMode === 'dark'
-        ? true
-        : this.themeMode === 'light'
-          ? false
-          : (hour >= 19 || hour < 6 || systemDark);
-
-    document.documentElement.classList.toggle('theme-dark', isDark);
-
-    const metaTheme = document.getElementById('metaThemeColor');
-    if (metaTheme) {
-      metaTheme.setAttribute('content', isDark ? '#0b1120' : '#e6edf6');
-    }
-
-    const nightIcon = document.getElementById('nightToggleIcon');
-    if (nightIcon) {
-      nightIcon.textContent = isDark ? '☀️' : '🌙';
-    }
-  }
+  // --- Savings Helpers ---
 
   computeStationSavingGain(st) {
     if (!st || typeof st.netSavingVsNearest !== 'number') return 0;
@@ -1361,16 +1341,10 @@ class ZapfyApp {
       ranking = this.computeActiveRanking();
     }
 
-    const listEl = document.getElementById('stationsList');
-    const hudEl = document.getElementById('driveHudPanel');
-    if (listEl) listEl.hidden = this.hudMode;
-    if (hudEl) hudEl.hidden = !this.hudMode;
-
     this.renderRouteBar();
     this.renderSavingsBadge();
     this.renderHomeRefBanner();
     this.renderStationsList(ranking);
-    this.renderDriveHud(ranking);
     this.renderHomeStationSetup();
     return { skipsReset };
   }
@@ -1669,79 +1643,6 @@ class ZapfyApp {
     container.innerHTML = parts.join('');
   }
 
-  renderDriveHud(ranking) {
-    const hudEl = document.getElementById('driveHudPanel');
-    if (!hudEl) return;
-
-    const hero = ranking.list && ranking.list[0];
-    if (!hero) {
-      hudEl.innerHTML = `
-        <div class="empty-state">
-          Keine Tankstelle für Drive-HUD verfügbar.
-        </div>
-      `;
-      return;
-    }
-
-    const priceFmt = PriceEngine.formatPriceParts(hero.activePrice);
-    const routeDest = this.activeRoute ? this.activeRoute.dest : null;
-    const gmaps = FuelApiService.getGoogleMapsLinks(hero, routeDest);
-    const arrowDeg = typeof hero.relBearingDeg === 'number' ? hero.relBearingDeg : 0;
-    const distStr = hero.isRouteStation
-      ? `${this.formatRouteAheadDist(hero.remainingAlongRouteKm ?? hero.dist, { compact: false })}${hero.etaTimeLabel && hero.etaMinutes >= 5 ? ` (~${hero.etaTimeLabel})` : ''}`
-      : `${hero.dist.toFixed(1).replace('.', ',')} km`;
-    const placeStr = hero.place || (hero.street ? hero.street : '');
-    const routeText = hero.isRouteStation
-      ? (Number(hero.corridorDistKm) <= 0.4 ? 'Direkt an Route' : `+${Number(hero.corridorDistKm).toFixed(1).replace('.', ',')} km Umweg`)
-      : (hero.routeStatus === 'ahead' ? 'Auf Route voraus' : (placeStr || 'Im Korridor'));
-    const savingGain = this.computeStationSavingGain(hero);
-    const openStatusHtml = this.formatOpenStatusHtml(hero);
-    const hudMainCta = gmaps.isRouteWaypoint ? 'ROUTE + STOPP' : 'NAVIGATION STARTEN';
-
-    hudEl.innerHTML = `
-      <div class="drive-hud-card">
-        <div class="hud-top-row">
-          <span class="hud-badge">🚗 DRIVE-HUD FOKUS</span>
-          <span class="hud-fuel-status">${this.escapeHtml(FUEL_LABELS[this.fuelType] || '')} · ${openStatusHtml}</span>
-        </div>
-
-        <div class="hud-center">
-          <div class="hud-compass-ring">
-            <svg style="transform:rotate(${arrowDeg}deg)" width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">
-              <line x1="12" y1="19" x2="12" y2="5"></line>
-              <polyline points="5 12 12 5 19 12"></polyline>
-            </svg>
-          </div>
-          <div class="hud-brand">${this.escapeHtml(hero.brand || hero.name)}</div>
-          <div class="hud-dist-line">${distStr} · ${this.escapeHtml(routeText)}</div>
-
-          <div class="hud-price-pill">
-            <span class="hud-price-main">${priceFmt.main}</span>
-            <span class="hud-price-tenths">${priceFmt.tenths}</span>
-            <span class="hud-price-unit">€</span>
-          </div>
-
-          ${this.buildHomeDeltaBadgeHtml(hero, { compact: false })}
-          ${savingGain > 0.25 ? `<div class="hud-saving-tag">💰 −${savingGain.toFixed(2).replace('.', ',')} € Ersparnis (${this.config.tankVolume}L)</div>` : ''}
-        </div>
-
-        <div class="hud-actions">
-          <a href="${gmaps.navigateUrl}" target="_blank" rel="noopener noreferrer" class="hud-main-btn">
-            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round">
-              <polygon points="3 11 22 2 13 21 11 13 3 11"></polygon>
-            </svg>
-            <span>${hudMainCta}</span>
-          </a>
-
-          <div class="hud-secondary-row">
-            <button type="button" class="hud-skip-btn" id="btnHudSkip" data-station-id="${this.escapeHtml(hero.id)}">Nächste Tankstelle ›</button>
-            <a href="${gmaps.mapViewUrl}" target="_blank" rel="noopener noreferrer" class="hud-pin-btn">📍 Pin</a>
-          </div>
-        </div>
-      </div>
-    `;
-  }
-
   // --- Route Corridor & Google Maps Handover ---
 
   async handleIncomingDestinationParams() {
@@ -1943,6 +1844,8 @@ class ZapfyApp {
         offRouteKm: 0
       };
       this.routeRawStations = corridorRes.stations || [];
+      this.lastRouteRefreshMs = Date.now();
+      this.lastRouteRefreshAlongKm = 0;
       this.skippedStationIds.clear();
       this.showAllStations = false;
 
@@ -2000,10 +1903,66 @@ class ZapfyApp {
     return res;
   }
 
+  async refreshActiveRouteCorridor({ forceRefresh = false, silent = true } = {}) {
+    if (!this.activeRoute || this.isPlanningRoute) return;
+    this.isPlanningRoute = true;
+
+    try {
+      const fromAlongKm = this.activeRoute.currentAlongRouteKm || 0;
+      const corridorRes = await RouteService.fetchRouteCorridorStations(this.activeRoute, {
+        apiKey: this.config.apiKey,
+        demoMode: this.config.demoMode,
+        forceRefresh,
+        fromAlongKm
+      });
+
+      const incoming = corridorRes.stations || [];
+      if (incoming.length > 0) {
+        const mergedMap = new Map();
+        for (const st of this.routeRawStations || []) {
+          if (st && st.id) mergedMap.set(st.id, st);
+        }
+        for (const st of incoming) {
+          if (st && st.id) mergedMap.set(st.id, st);
+        }
+        this.routeRawStations = Array.from(mergedMap.values());
+      }
+
+      if (corridorRes.source === 'demo' || !this.config.apiKey) {
+        for (const st of this.routeRawStations) {
+          if (!this.stationDetailsMap.has(st.id) && String(st.id).startsWith('sim-')) {
+            this.stationDetailsMap.set(st.id, FuelApiService.getSimulatedDetail(st.id));
+          }
+        }
+      }
+
+      this.reapplyRouteCorridorFilter();
+      this.lastRouteRefreshMs = Date.now();
+      this.lastRouteRefreshAlongKm = fromAlongKm;
+      this.renderAll();
+
+      if (!silent) {
+        if (corridorRes.rateLimitedAny) {
+          this.showToast('Rate-Limit-Schutz aktiv – zwischengespeicherte Routen-Preise');
+        } else {
+          this.showToast(`🛣️ Routen-Preise aktualisiert (${this.routeStations.length} Stationen)`);
+        }
+      }
+    } catch (err) {
+      if (!silent) {
+        this.showToast(`Routen-Aktualisierung: ${err.message}`);
+      }
+    } finally {
+      this.isPlanningRoute = false;
+    }
+  }
+
   clearActiveRoute() {
     this.activeRoute = null;
     this.routeRawStations = [];
     this.routeStations = [];
+    this.lastRouteRefreshMs = 0;
+    this.lastRouteRefreshAlongKm = 0;
     this.skippedStationIds.clear();
     this.showAllStations = false;
     this.renderAll();
@@ -2151,7 +2110,6 @@ class ZapfyApp {
     try {
       await ExportService.restoreFromJsonFile(file);
       await this.loadSettingsAndData();
-      this.applyTheme();
       this.syncControlsUI();
       this.renderAll();
       this.showToast('Backup erfolgreich eingelesen');
@@ -2415,15 +2373,31 @@ class ZapfyApp {
     }).join('');
 
     resultsEl.hidden = false;
-    resultsEl.innerHTML = `
-      <div class="home-search-meta">
-        <span>Gefunden bei <strong>${this.escapeHtml(this.homeSearchPlaceLabel)}</strong> (${filtered.length})</span>
-      </div>
-      <input type="text" class="setting-input home-filter-input" id="homeResultFilterInput" placeholder="Ergebnisse filtern (z. B. JET, Aral, Straße)…" value="${this.escapeHtml(this.homeSearchFilter)}">
-      <div class="home-search-list">
-        ${listHtml || '<div class="home-search-empty">Keine Tankstelle passt zum Filter.</div>'}
-      </div>
-    `;
+    let filterInput = resultsEl.querySelector('#homeResultFilterInput');
+    let listEl = resultsEl.querySelector('#homeSearchList');
+    let placeLabelEl = resultsEl.querySelector('#homeSearchPlaceLabelEl');
+    let countEl = resultsEl.querySelector('#homeSearchCountEl');
+
+    if (!filterInput || !listEl || !placeLabelEl || !countEl) {
+      resultsEl.innerHTML = `
+        <div class="home-search-meta">
+          <span>Gefunden bei <strong id="homeSearchPlaceLabelEl"></strong> (<span id="homeSearchCountEl">0</span>)</span>
+        </div>
+        <input type="text" class="setting-input home-filter-input" id="homeResultFilterInput" placeholder="Ergebnisse filtern (z. B. JET, Aral, Straße)…">
+        <div class="home-search-list" id="homeSearchList"></div>
+      `;
+      filterInput = resultsEl.querySelector('#homeResultFilterInput');
+      listEl = resultsEl.querySelector('#homeSearchList');
+      placeLabelEl = resultsEl.querySelector('#homeSearchPlaceLabelEl');
+      countEl = resultsEl.querySelector('#homeSearchCountEl');
+    }
+
+    placeLabelEl.textContent = this.homeSearchPlaceLabel;
+    countEl.textContent = String(filtered.length);
+    if (filterInput.value !== this.homeSearchFilter) {
+      filterInput.value = this.homeSearchFilter;
+    }
+    listEl.innerHTML = listHtml || '<div class="home-search-empty">Keine Tankstelle passt zum Filter.</div>';
   }
 
   async handleSearchHomeStation() {
